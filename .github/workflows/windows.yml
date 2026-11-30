@@ -31,13 +31,21 @@ jobs:
           API_BASE_URL: ${{ secrets.API_BASE_URL }}
         shell: pwsh
         run: |
-          @"
+          $content = @"
           SUPABASE_URL=$env:SUPABASE_URL
           SUPABASE_PUBLISHABLE_KEY=$env:SUPABASE_PUBLISHABLE_KEY
           SUPABASE_AUTH_GOOGLE_CLIENT_ID=$env:SUPABASE_AUTH_GOOGLE_CLIENT_ID
           API_BASE_URL=$env:API_BASE_URL
           SUPABASE_AUTH_REDIRECT_URL=numination://auth
-          "@ | Set-Content -Path .env -Encoding utf8
+          "@
+          [System.IO.File]::WriteAllText(
+            "$PWD/.env",
+            $content,
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+      - name: Clean previous generated files
+        run: flutter clean
 
       - name: Install dependencies
         run: flutter pub get --enforce-lockfile
@@ -45,60 +53,27 @@ jobs:
       - name: Build Windows app
         run: flutter build windows --release
 
-      - name: Sign and package Windows app
-        env:
-          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
-          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+      - name: Package unsigned Windows app
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_PFX_BASE64) -or
-              [string]::IsNullOrWhiteSpace($env:WINDOWS_PFX_PASSWORD)) {
-            throw 'Faltan WINDOWS_PFX_BASE64 o WINDOWS_PFX_PASSWORD en los secretos del repositorio.'
-          }
-
-          $pfxPath = Join-Path $env:RUNNER_TEMP 'numination-signing.pfx'
-          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String(($env:WINDOWS_PFX_BASE64 -replace '\s','')))
-          $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new(
-            $pfxPath,
-            $env:WINDOWS_PFX_PASSWORD,
-            [Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet
-          )
-          if (!$cert.HasPrivateKey) { throw 'El certificado no contiene llave privada.' }
-          $thumbprint = $cert.Thumbprint
-          $certBytes = $cert.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert)
-          $certPath = Join-Path $env:RUNNER_TEMP 'numination-signing.cer'
-          [IO.File]::WriteAllBytes($certPath, $certBytes)
-          Import-Certificate -FilePath $certPath -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
-          $securePassword = ConvertTo-SecureString $env:WINDOWS_PFX_PASSWORD -AsPlainText -Force
-          Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation 'Cert:\CurrentUser\My' -Password $securePassword | Out-Null
-          $cert.Dispose()
-
-          $mainExe = 'build/windows/x64/runner/Release/numination.exe'
-          if (!(Test-Path $mainExe)) { throw "No se encontró $mainExe" }
-          $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
-          $signtool = Get-ChildItem -Path $kits -Filter signtool.exe -Recurse -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
-            Sort-Object FullName -Descending | Select-Object -First 1
-          if (!$signtool) { throw 'Windows SDK SignTool no está instalado.' }
-
-          $stdout = Join-Path $env:RUNNER_TEMP 'signtool.stdout.log'
-          $stderr = Join-Path $env:RUNNER_TEMP 'signtool.stderr.log'
-          $args = @('sign','/v','/fd','SHA256','/sha1',$thumbprint,'/tr','http://timestamp.digicert.com','/td','SHA256',$mainExe)
-          $process = Start-Process -FilePath $signtool.FullName -ArgumentList $args -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-          Get-Content $stdout,$stderr -ErrorAction SilentlyContinue | Write-Host
-          if ($process.ExitCode -ne 0) { throw "SignTool falló con código $($process.ExitCode). $((Get-Content $stderr -Raw -ErrorAction SilentlyContinue))" }
-          & $signtool.FullName verify /pa /v $mainExe
-          if ($LASTEXITCODE -ne 0) { throw 'No se pudo verificar la firma de numination.exe.' }
+          $app = 'build/windows/x64/runner/Release/numination.exe'
+          if (!(Test-Path -LiteralPath $app)) { throw "No se generó $app" }
 
           $package = 'build/windows/package'
           New-Item -ItemType Directory -Force -Path $package | Out-Null
-          Compress-Archive -Path 'build/windows/x64/runner/Release/*' -DestinationPath "$package/Numination-Windows.zip" -Force
-          Get-FileHash "$package/Numination-Windows.zip" -Algorithm SHA256
+          $zip = Join-Path $package 'Numination-Windows.zip'
+          Compress-Archive -Path 'build/windows/x64/runner/Release/*' -DestinationPath $zip -Force
+
+          $sha = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sha  Numination-Windows.zip" | Set-Content -Encoding ascii (Join-Path $package 'SHA256SUMS-windows.txt')
+          Write-Host "ZIP Windows sin firma generado. SHA-256: $sha"
 
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: Numination-Windows-Signed
-          path: build/windows/package/Numination-Windows.zip
+          name: Numination-Windows-Unsigned
+          path: |
+            build/windows/package/Numination-Windows.zip
+            build/windows/package/SHA256SUMS-windows.txt
           if-no-files-found: error
           retention-days: 30

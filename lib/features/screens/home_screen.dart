@@ -24,6 +24,7 @@ import '../../core/theme_controller.dart';
 import '../../core/update_service.dart';
 import '../widgets/update_bottom_sheets.dart';
 import '../widgets/ai_response.dart';
+import '../widgets/chat_sources.dart';
 import 'image_viewer_screen.dart';
 import '../widgets/hamburger.dart';
 import '../widgets/no_credits_widget.dart';
@@ -34,9 +35,8 @@ import 'notification_screen.dart';
 import 'connectors_screen.dart';
 import 'ghost_chat.dart';
 import 'plans_screen.dart';
+import 'numi_voice_screen.dart';
 import '../widgets/numi_loading_animation.dart';
-
-import '../widgets/numi_skeleton.dart';
 
 class ChatPlace {
   final String name;
@@ -74,6 +74,7 @@ class ChatMessage {
   final String? memoryContent;
   final List<Map<String, dynamic>> activities;
   final List<ChatPlace> places;
+  final List<Map<String, dynamic>> sources;
 
   const ChatMessage({
     required this.text,
@@ -88,6 +89,7 @@ class ChatMessage {
     this.memoryContent,
     this.activities = const [],
     this.places = const [],
+    this.sources = const [],
   });
 }
 
@@ -213,6 +215,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   bool _overthink = false;
 
   String _speechLocaleId = 'es_ES';
+  void Function(String status)? _voiceSpeechStatusHandler;
+  void Function(Object error)? _voiceSpeechErrorHandler;
   String _speechBaseText = '';
   String _modeId = 'chat';
 
@@ -621,6 +625,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     try {
       _speechAvailable = await _speech.initialize(
         onStatus: (status) {
+          final voiceStatusHandler = _voiceSpeechStatusHandler;
+          if (voiceStatusHandler != null) {
+            voiceStatusHandler(status);
+            return;
+          }
           if (!mounted || !_isListening) return;
 
           if (status == 'done' || status == 'notListening') {
@@ -635,12 +644,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             }
           }
         },
-        onError: (_) {
+        onError: (error) {
+          final voiceErrorHandler = _voiceSpeechErrorHandler;
+          if (voiceErrorHandler != null) {
+            voiceErrorHandler(error);
+            return;
+          }
           if (!mounted || !_isListening) return;
 
           setState(() => _isListening = false);
           _showSpeechMessage('Tenemos problemas para iniciar tu voz.');
         },
+        options: Platform.isLinux
+            ? [
+                stt.SpeechConfigOption(
+                  'linux',
+                  'modelName',
+                  'vosk-model-small-es-0.42',
+                ),
+                stt.SpeechConfigOption(
+                  'linux',
+                  'modelUrl',
+                  'https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip',
+                ),
+              ]
+            : null,
       );
 
       if (_speechAvailable) {
@@ -1108,6 +1136,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     ? imageUrl
                     : null,
                 imagePrompt: imagePrompt,
+                sources: message.sources,
               );
             }),
           );
@@ -1150,6 +1179,61 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     ).push(MaterialPageRoute<void>(builder: (_) => const GhostChatScreen()));
   }
 
+  Future<String?> _sendVoicePrompt(String prompt) async {
+    if (_isSending) {
+      throw StateError('Espera a que termine la respuesta actual.');
+    }
+
+    final firstNewMessage = _messages.length;
+    final previousComposerValue = _messageController.value;
+    _messageController.value = TextEditingValue(
+      text: prompt,
+      selection: TextSelection.collapsed(offset: prompt.length),
+    );
+
+    await _sendMessage();
+
+    if (!mounted) return null;
+    final newResponses = _messages
+        .skip(firstNewMessage)
+        .where((message) => !message.fromUser && message.text.trim().isNotEmpty)
+        .toList(growable: false);
+    final response = newResponses.isEmpty
+        ? null
+        : newResponses.last.text.trim();
+    _messageController.value = previousComposerValue;
+
+    if (response == null || response.isEmpty) return null;
+    if (response.contains(AppErrorMessages.streamInterrupted)) return null;
+    return response;
+  }
+
+  Future<void> _openNumiVoice() async {
+    if (!_speechAvailable) await _initSpeech();
+    if (!mounted) return;
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => NumiVoiceScreen(
+          speech: _speech,
+          speechAvailable: _speechAvailable,
+          onInitializeSpeech: () async {
+            await _initSpeech();
+            return _speechAvailable;
+          },
+          localeId: Platform.isLinux ? 'es_CO' : _speechLocaleId,
+          onSendPrompt: _sendVoicePrompt,
+          onCancelResponse: _cancelGeneration,
+          onSpeechHandlersChanged: (status, error) {
+            _voiceSpeechStatusHandler = status;
+            _voiceSpeechErrorHandler = error;
+          },
+        ),
+      ),
+    );
+    _voiceSpeechStatusHandler = null;
+    _voiceSpeechErrorHandler = null;
+  }
   void _openNotifications() {
     Navigator.of(
       context,
@@ -1446,6 +1530,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     var createdChat = false;
     var assistantIndex = -1;
     var responseText = '';
+    List<Map<String, dynamic>> responseSources = const [];
     var streamCompleted = false;
 
     List<ChatPlace> responsePlaces = const [];
@@ -1587,6 +1672,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ? Map<String, dynamic>.from(rawPayload)
             : <String, dynamic>{};
 
+        final rawSources = payload['sources'];
+        if (rawSources is List) {
+          responseSources = rawSources
+              .whereType<Map>()
+              .map((source) => Map<String, dynamic>.from(source))
+              .take(8)
+              .toList(growable: false);
+          if (mounted &&
+              !token.isCancelled &&
+              identical(_generationToken, token) &&
+              _activeChatId == chatId) {
+            setState(() {
+              if (assistantIndex >= 0 && assistantIndex < _messages.length) {
+                _messages[assistantIndex] = ChatMessage(
+                  text: responseText,
+                  fromUser: false,
+                  chatId: chatId,
+                  activities: List<Map<String, dynamic>>.from(_currentActivities),
+                  sources: responseSources,
+                );
+              }
+            });
+          }
+        }
+
         if (eventName == 'status') {
           final stage = payload['stage']?.toString() ?? '';
           if (mounted && stage == 'searching_web') {
@@ -1647,6 +1757,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   activities: List<Map<String, dynamic>>.from(
                     _currentActivities,
                   ),
+                  sources: responseSources,
                 );
               }
             });
@@ -1707,6 +1818,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     _currentActivities,
                   ),
                   places: responsePlaces,
+                  sources: responseSources,
                 );
               }
 
@@ -2106,7 +2218,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           onModeChange: _toggleMode,
           onSend: _sendMessage,
           onMicTap: _toggleListening,
-          onAttachTap: _attachFile,
+          onVoiceTap: _openNumiVoice,
+          voiceAvailable:
+              !kIsWeb &&
+              (Platform.isAndroid ||
+                  Platform.isIOS ||
+                  Platform.isLinux ||
+                  Platform.isWindows),          onAttachTap: _attachFile,
           onOpenMentionPicker: _openMentionPicker,
         ),
       ),
@@ -2143,10 +2261,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         children: [
                           Positioned.fill(
                             child: _isLoadingHistory
-                                ? const Center(
-                                    child: NumiSkeleton(
-                                      kind: NumiSkeletonKind.homeHistory,
-                                      dense: true,
+                                ? Center(
+                                    child: SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: palette.accent,
+                                      ),
                                     ),
                                   )
                                 : _messages.isEmpty
@@ -2668,10 +2790,17 @@ class _MessageBubble extends ConsumerWidget {
                           if (progress == null) return child;
                           return SizedBox(
                             height: 220,
-                            child: Center(
-                              child: const NumiSkeleton(
-                                kind: NumiSkeletonKind.imagePreview,
-                                dense: true,
+                            child: ColoredBox(
+                              color: palette.surfaceAlt,
+                              child: Center(
+                                child: SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: palette.accent,
+                                  ),
+                                ),
                               ),
                             ),
                           );
@@ -2749,6 +2878,10 @@ class _MessageBubble extends ConsumerWidget {
             if (!isUser && message.places.isNotEmpty) ...[
               const SizedBox(height: 8),
               ...message.places.map((place) => _PlacePreviewCard(place: place)),
+            ],
+            if (!isUser && message.sources.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ChatSources(sources: message.sources, palette: palette),
             ],
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -2988,6 +3121,8 @@ class _BottomInputBar extends ConsumerWidget {
     required this.onModeChange,
     required this.onSend,
     required this.onMicTap,
+    required this.onVoiceTap,
+    required this.voiceAvailable,
     required this.onAttachTap,
     required this.onOpenMentionPicker,
   });
@@ -3024,6 +3159,8 @@ class _BottomInputBar extends ConsumerWidget {
   final ValueChanged<String> onModeChange;
   final VoidCallback onSend;
   final VoidCallback onMicTap;
+  final VoidCallback onVoiceTap;
+  final bool voiceAvailable;
   final VoidCallback onAttachTap;
   final VoidCallback onOpenMentionPicker;
 
@@ -3664,17 +3801,15 @@ class _BottomInputBar extends ConsumerWidget {
                             padding: const EdgeInsets.only(bottom: 2),
                             child: IconButton.filled(
                               tooltip: isSending
-                                  ? (english
-                                        ? 'Stop generation'
-                                        : 'Detener generación')
+                                  ? (english ? 'Stop generation' : 'Detener generación')
                                   : isListening
-                                  ? (english
-                                        ? 'Stop voice input'
-                                        : 'Detener micrófono')
-                                  : (english
-                                        ? 'Send message'
-                                        : 'Enviar mensaje'),
-                              style: IconButton.styleFrom(
+                                      ? (english ? 'Stop voice input' : 'Detener micrófono')
+                                      : hasComposerContent
+                                          ? (english ? 'Send message' : 'Enviar mensaje')
+                                          : voiceAvailable
+                                              ? (english ? 'Start Numi Voice' : 'Iniciar Numi Voice')
+                                              : (english ? 'Dictate by voice' : 'Dictar por voz'),
+style: IconButton.styleFrom(
                                 minimumSize: const Size(44, 44),
                                 fixedSize: const Size(44, 44),
                                 padding: EdgeInsets.zero,
@@ -3696,12 +3831,14 @@ class _BottomInputBar extends ConsumerWidget {
                                     : Colors.white,
                               ),
                               onPressed: isSending
-                                  ? onCancel
-                                  : isListening
-                                  ? onMicTap
-                                  : hasComposerContent
-                                  ? onSend
-                                  : onMicTap,
+    ? onCancel
+    : isListening
+        ? onMicTap
+        : hasComposerContent
+            ? onSend
+            : voiceAvailable
+                ? onVoiceTap
+                : onMicTap,
                               icon: AnimatedSwitcher(
                                 duration: const Duration(milliseconds: 180),
                                 transitionBuilder: (child, animation) {
@@ -3715,10 +3852,12 @@ class _BottomInputBar extends ConsumerWidget {
                                 },
                                 child: Icon(
                                   isSending || isListening
-                                      ? LucideIcons.square
-                                      : hasComposerContent
-                                      ? LucideIcons.arrowUp
-                                      : LucideIcons.audioLines,
+    ? LucideIcons.square
+    : hasComposerContent
+        ? LucideIcons.arrowUp
+        : voiceAvailable
+            ? LucideIcons.audioLines
+            : LucideIcons.mic,
                                   key: ValueKey((
                                     isSending,
                                     isListening,

@@ -2359,7 +2359,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     onSearchTap: _openSearch,
                     onGhostTap: _openGhostChat,
                     onWorkTap: () => _toggleMode('coder'),
-                    onPlusTap: _openPlans,
                     onNewChatTap: _startNewChat,
                     onNotificationsTap: _openNotifications,
                   ),
@@ -2591,7 +2590,6 @@ class _TopBar extends ConsumerWidget {
     required this.onSearchTap,
     required this.onGhostTap,
     required this.onWorkTap,
-    required this.onPlusTap,
     required this.onNewChatTap,
     required this.onNotificationsTap,
   });
@@ -2601,7 +2599,6 @@ class _TopBar extends ConsumerWidget {
   final VoidCallback onSearchTap;
   final VoidCallback onGhostTap;
   final VoidCallback onWorkTap;
-  final VoidCallback onPlusTap;
   final VoidCallback onNewChatTap;
   final VoidCallback onNotificationsTap;
 
@@ -2678,11 +2675,6 @@ class _TopBar extends ConsumerWidget {
               ),
             ),
             const Spacer(),
-            TextButton.icon(
-              onPressed: onPlusTap,
-              icon: const Icon(LucideIcons.sparkles, size: 17),
-              label: const Text('Gratis'),
-            ),
           ] else ...[
             GestureDetector(
               onTap: onMenuTap,
@@ -2967,21 +2959,18 @@ class _MessageBubble extends ConsumerWidget {
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: palette.accent.withValues(alpha: 0.14),
+                        color: palette.accent,
                         borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(18),
-                          topRight: Radius.circular(18),
-                          bottomLeft: Radius.circular(18),
+                          topLeft: Radius.circular(19),
+                          topRight: Radius.circular(19),
+                          bottomLeft: Radius.circular(19),
                           bottomRight: Radius.circular(5),
-                        ),
-                        border: Border.all(
-                          color: palette.accent.withValues(alpha: 0.25),
                         ),
                       ),
                       child: SelectableText(
                         message.text,
-                        style: TextStyle(
-                          color: palette.textPrimary,
+                        style: const TextStyle(
+                          color: Colors.white,
                           fontSize: 15,
                           height: 1.45,
                         ),
@@ -3403,12 +3392,12 @@ class _BottomInputBar extends ConsumerWidget {
       final foreground = selected ? palette.accent : palette.textSecondary;
 
       final background = selected
-          ? palette.accent.withValues(alpha: 0.13)
-          : palette.surfaceAlt.withValues(alpha: 0.45);
+          ? palette.accent.withValues(alpha: 0.12)
+          : palette.surfaceAlt;
 
       final borderColor = selected
-          ? palette.accent.withValues(alpha: 0.7)
-          : palette.textSecondary.withValues(alpha: 0.18);
+          ? palette.accent.withValues(alpha: 0.28)
+          : Colors.transparent;
 
       return Tooltip(
         message: label,
@@ -3418,7 +3407,7 @@ class _BottomInputBar extends ConsumerWidget {
           label: label,
           child: Material(
             color: Colors.transparent,
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(12),
             child: InkWell(
               borderRadius: BorderRadius.circular(13),
               onTap: onPressed,
@@ -3902,8 +3891,10 @@ class _BottomInputBar extends ConsumerWidget {
                       ),
                       decoration: BoxDecoration(
                         color: palette.surface,
-                        borderRadius: BorderRadius.circular(36),
-                        border: Border.all(color: palette.border),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: palette.border.withValues(alpha: 0.85),
+                        ),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.end,

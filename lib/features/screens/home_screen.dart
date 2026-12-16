@@ -2345,7 +2345,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: palette.background,
-      drawer: appDrawer,
+      drawer: isDesktop ? null : appDrawer,
       body: SafeArea(
         child: Row(
           children: [
@@ -2616,11 +2616,6 @@ class _TopBar extends ConsumerWidget {
       child: Row(
         children: [
           if (desktop) ...[
-            IconButton(
-              tooltip: 'Menú',
-              onPressed: onMenuTap,
-              icon: Icon(LucideIcons.menu, color: palette.textPrimary),
-            ),
             IconButton(
               tooltip: context.l10n.searchChats,
               onPressed: onSearchTap,

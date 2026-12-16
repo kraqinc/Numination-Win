@@ -897,6 +897,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _messageController.removeListener(_onComposerChanged);
     _messageController.dispose();
     _scrollController.dispose();
+    if (_messageFocusNode.hasFocus) _messageFocusNode.unfocus();
     _messageFocusNode.dispose();
     _speech.stop();
     super.dispose();
@@ -2454,7 +2455,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                               !_isLoadingHistory &&
                               _messages.isEmpty)
                             Positioned.fill(
-                              child: Center(
+                              child: LayoutBuilder(
+                                builder: (context, constraints) =>
+                                    SingleChildScrollView(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 24,
+                                      ),
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          minHeight: math.max(
+                                            0.0,
+                                            constraints.maxHeight - 48,
+                                          ),
+                                        ),
+                                        child: child: Center(
                                 child: ConstrainedBox(
                                   constraints: const BoxConstraints(
                                     maxWidth: 760,
@@ -2576,6 +2590,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                     ],
                                   ),
                                 ),
+                              ),,
+                                      ),
+                                    ),
                               ),
                             ),
                         ],

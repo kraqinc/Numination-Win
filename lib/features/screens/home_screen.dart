@@ -136,7 +136,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   String? _mentionLoadError;
   DateTime? _mentionConnectorsLoadedAt;
   final _scaffoldKey = GlobalKey<ScaffoldState>();
-  bool _desktopSidebarExpanded = false;
+  bool _desktopSidebarExpanded = true;
   final FocusNode _messageFocusNode = FocusNode();
   final stt.SpeechToText _speech = stt.SpeechToText();
 
@@ -2348,15 +2348,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
     return Scaffold(
       key: _scaffoldKey,
-      backgroundColor: isDesktop && !palette.isDark
-          ? const Color(0xFFFAF9F6)
-          : palette.background,
+      backgroundColor: palette.background,
       drawer: isDesktop ? null : appDrawer,
       body: SafeArea(
         child: Row(
           children: [
             if (isDesktop && _desktopSidebarExpanded) ...[
-              SizedBox(width: 264, child: appDrawer),
+              SizedBox(width: 276, child: appDrawer),
               VerticalDivider(width: 1, thickness: 1, color: palette.border),
             ],
             Expanded(
@@ -2486,7 +2484,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                           color: palette.textPrimary,
-                                          fontFamily: isDesktop ? 'serif' : null,
+                                          fontFamily: null,
                                           fontSize: isMobile ? 25 : 30,
                                           fontWeight: isDesktop
                                               ? FontWeight.w500
@@ -2644,24 +2642,50 @@ class _TopBar extends ConsumerWidget {
     final desktop = MediaQuery.sizeOf(context).width >= 900;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      padding: EdgeInsets.fromLTRB( desktop ? 18 : 12, desktop ? 12 : 10, desktop ? 18 : 12, 8),
       child: Row(
         children: [
           if (desktop) ...[
             IconButton(
               tooltip: 'Mostrar u ocultar el panel',
               onPressed: onMenuTap,
-              icon: Icon(
-                LucideIcons.panelLeft,
-                color: palette.textSecondary,
-              ),
+              icon: Icon(LucideIcons.panelLeft, color: palette.textSecondary),
             ),
             IconButton(
               tooltip: context.l10n.searchChats,
               onPressed: onSearchTap,
               icon: Icon(LucideIcons.search, color: palette.textSecondary),
             ),
+            const SizedBox(width: 10),
+            Text(
+              'Numination',
+              style: TextStyle(
+                color: palette.textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.35,
+              ),
+            ),
             const Spacer(),
+            TextButton.icon(
+              onPressed: onWorkTap,
+              icon: const Icon(LucideIcons.code2, size: 16),
+              label: const Text('Coder'),
+              style: TextButton.styleFrom(
+                foregroundColor: palette.textSecondary,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Nuevo chat',
+              onPressed: onNewChatTap,
+              icon: Icon(LucideIcons.squarePen, color: palette.textSecondary),
+            ),
+            IconButton(
+              tooltip: 'Notificaciones',
+              onPressed: onNotificationsTap,
+              icon: Icon(LucideIcons.bell, color: palette.textSecondary),
+            ),
           ] else ...[
             GestureDetector(
               onTap: onMenuTap,

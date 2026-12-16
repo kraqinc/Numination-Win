@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
-import 'theme.dart';
-import 'theme_controller.dart';
 import '../features/screens/home_screen.dart';
 import '../features/screens/coder_screen.dart';
 import '../features/screens/projects_screen.dart';
@@ -50,12 +47,6 @@ class _DesktopWorkspaceShellState extends State<DesktopWorkspaceShell> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(
-      Theme.of(context).brightness == Brightness.dark
-          ? AppThemeMode.dark
-          : AppThemeMode.light,
-    );
-
     // Usa la paleta que ya está aplicada al Navigator. No impone un tema
     // distinto al usuario ni afecta los tamaños de las pantallas móviles.
     final scheme = Theme.of(context).colorScheme;

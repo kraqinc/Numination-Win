@@ -50,6 +50,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get --enforce-lockfile
 
+      - name: Analyze Flutter
+        run: flutter analyze --no-fatal-infos
+
       - name: Build Windows app
         run: flutter build windows --release
 

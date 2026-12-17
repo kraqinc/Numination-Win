@@ -2243,6 +2243,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       onNewChat: _startNewChat,
       onChatDeleted: _onChatDeleted,
       onSearchTap: _openSearch,
+      onToggleSidebar: () => setState(() {
+        _desktopSidebarExpanded = !_desktopSidebarExpanded;
+      }),
       desktopSidebar: isDesktop,
     );
 
@@ -2365,6 +2368,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               child: Column(
                 children: [
                   _TopBar(
+                    sidebarExpanded: isDesktop && _desktopSidebarExpanded,
                     onMenuTap: () {
                       if (isDesktop) {
                         setState(() {
@@ -2667,6 +2671,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
 class _TopBar extends ConsumerWidget {
   const _TopBar({
+    required this.sidebarExpanded,
     required this.onMenuTap,
     required this.onSearchTap,
     required this.onGhostTap,
@@ -2675,6 +2680,7 @@ class _TopBar extends ConsumerWidget {
     required this.onNotificationsTap,
   });
 
+  final bool sidebarExpanded;
   final VoidCallback onMenuTap;
 
   final VoidCallback onSearchTap;
@@ -2693,19 +2699,24 @@ class _TopBar extends ConsumerWidget {
       child: Row(
         children: [
           if (desktop) ...[
-            IconButton(
-              tooltip: 'Mostrar u ocultar el panel',
-              onPressed: onMenuTap,
-              icon: Icon(
-                LucideIcons.panelLeft,
-                color: palette.textSecondary,
+            if (!sidebarExpanded) ...[
+              IconButton(
+                tooltip: 'Mostrar panel',
+                onPressed: onMenuTap,
+                icon: Icon(
+                  LucideIcons.panelLeft,
+                  color: palette.textSecondary,
+                ),
               ),
-            ),
-            IconButton(
-              tooltip: context.l10n.searchChats,
-              onPressed: onSearchTap,
-              icon: Icon(LucideIcons.search, color: palette.textSecondary),
-            ),
+              IconButton(
+                tooltip: context.l10n.searchChats,
+                onPressed: onSearchTap,
+                icon: Icon(
+                  LucideIcons.search,
+                  color: palette.textSecondary,
+                ),
+              ),
+            ],
             const Spacer(),
           ] else ...[
             GestureDetector(

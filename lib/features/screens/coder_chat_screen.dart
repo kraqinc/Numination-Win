@@ -2724,9 +2724,23 @@ class _CoderChatScreenState extends ConsumerState<CoderChatScreen> {
                                   Container(width: 1, color: palette.border),
                                 ],
                                 Expanded(
-                                  child: _desktopCodeMode
-                                      ? _buildDesktopCodePanel(palette)
-                                      : _buildDesktopChatPanel(palette),
+                                  child: Column(
+                                    children: [
+                                      Expanded(
+                                        child: IndexedStack(
+                                          index: _desktopCodeMode ? 1 : 0,
+                                          children: [
+                                            _buildDesktopChatPanel(palette),
+                                            TickerMode(
+                                              enabled: _desktopCodeMode,
+                                              child: _buildDesktopCodePanel(palette),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      _buildDesktopComposer(palette),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
@@ -3148,7 +3162,6 @@ class _CoderChatScreenState extends ConsumerState<CoderChatScreen> {
               child: Text('Sobrepensar activado', style: TextStyle(color: palette.textSecondary, fontSize: 11)),
             ),
           ),
-        _buildDesktopComposer(palette),
       ],
     );
   }
@@ -3192,7 +3205,6 @@ class _CoderChatScreenState extends ConsumerState<CoderChatScreen> {
                 ),
         ),
         _buildDesktopCodeStatus(palette),
-        _buildDesktopComposer(palette),
       ],
     );
   }

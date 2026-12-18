@@ -2875,7 +2875,10 @@ class _CoderChatScreenState extends ConsumerState<CoderChatScreen> {
                 palette: palette,
                 width: narrow ? 148 : compact ? 164 : 196,
                 onCode: _activateDesktopCode,
-                onChat: () => setState(() => _desktopCodeMode = false),
+                onChat: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              setState(() => _desktopCodeMode = false);
+            },
               ),
               const Spacer(),
               Container(

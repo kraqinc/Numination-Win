@@ -2695,6 +2695,8 @@ class _CoderChatScreenState extends ConsumerState<CoderChatScreen> {
     }
   }
 
+  Future<void> _openPreviewInPane() => _openPreview(embedded: true);
+
   Widget _buildDesktopWorkspace(
     AppPalette palette,
     CoderPreviewState previewState,

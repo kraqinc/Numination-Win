@@ -2224,8 +2224,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final auth = ref.watch(authControllerProvider);
     final palette = ref.watch(appPaletteProvider);
     final isDesktop =
-        (Platform.isWindows || Platform.isLinux || Platform.isMacOS) &&
-        MediaQuery.sizeOf(context).width >= 900;
+        Platform.isWindows || Platform.isLinux || Platform.isMacOS;
     final isMobile = !isDesktop;
     final english = AppErrorMessages.isEnglish;
     final email = auth is AuthAuthenticated ? auth.email : '';
